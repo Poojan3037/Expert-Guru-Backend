@@ -1,9 +1,3 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -11,4 +5,159 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+enum Role {
+  User
+  Mentor
+  Admin
+}
+
+enum TransactionType {
+  CREDIT // User adds money to wallet
+  DEBIT // Money deducted for meetings or cancellations
+  REFUND // If money is returned to wallet
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id         String    @id @default(uuid())
+  first_name String    @db.VarChar(250)
+  last_name  String?   @db.VarChar(250)
+  user_name  String    @db.VarChar(100)
+  email      String    @db.VarChar(250)
+  password   String    @db.VarChar(500)
+  role       Role      @default(User)
+  mentor     Mentor?
+  meeting    Meeting[]
+  balance    Int       @default(0) // Wallet balance in INR (or paise if required)
+
+  transactions Transaction[]
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([user_name])
+  @@map("user")
+}
+
+model Mentor {
+  id String @id @default(uuid())
+
+  user_id String
+  user    User   @relation(fields: [user_id], references: [id])
+
+  languages            Language[]
+  expertise_categories ExpertiseCategory[]
+  slots                Slot[]
+
+  per_minute_rate Int @default(0) // Mentor sets price per minute
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([user_id])
+  @@map("mentor")
+}
+
+model Language {
+  id   String @id @default(uuid())
+  name String @db.VarChar(250)
+
+  mentor_id String
+  mentor    Mentor @relation(fields: [mentor_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("language")
+}
+
+model ExpertiseCategory {
+  id String @id @default(uuid())
+
+  mentor_id String
+  mentor    Mentor @relation(fields: [mentor_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("expertise_category")
+}
+
+model Slot {
+  id String @id @default(uuid())
+
+  date           DateTime
+  start_time     DateTime
+  end_time       DateTime
+  isActive       Boolean  @default(true)
+  meeting_detail Meeting?
+
+  mentor_id String
+  mentor    Mentor @relation(fields: [mentor_id], references: [id])
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@map("slot")
+}
+
+model Meeting {
+  id String @id @default(uuid())
+
+  duration       Int     @default(30) // Scheduled duration in minutes
+  is_cancelled   Boolean @default(false)
+  duration_taken Int     @default(0) // Actual call duration in minutes
+
+  slot_id String
+  slot    Slot   @relation(fields: [slot_id], references: [id])
+
+  mentee_id String
+  mentee    User   @relation(fields: [mentee_id], references: [id])
+
+  payment Payment?
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([slot_id])
+  @@map("meeting")
+}
+
+model Transaction {
+  id String @id @default(uuid())
+
+  user_id String
+  user    User   @relation(fields: [user_id], references: [id])
+
+  amount      Int
+  type        TransactionType
+  description String?
+
+  created_at DateTime @default(now())
+
+  @@map("transaction")
+}
+
+model Payment {
+  id String @id @default(uuid())
+
+  meeting_id String
+  meeting    Meeting @relation(fields: [meeting_id], references: [id])
+
+  total_amount  Int
+  mentor_payout Int
+  platform_fee  Int
+  status        PaymentStatus @default(PENDING)
+
+  created_at DateTime @default(now())
+
+  @@unique([meeting_id])
+  @@map("payment")
 }
